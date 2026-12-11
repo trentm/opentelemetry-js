@@ -491,6 +491,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
   }) {
     console.log('XXX _onHttpClientRequestCreated:', request.method, request.path);
     const {
+      enableSyntheticSourceDetection,
       ignoreOutgoingRequestHook2,
       redactedQueryParams,
       requestHook,
@@ -543,7 +544,6 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
           ? 443
           : 80
         : parsePort(portPart);
-    const method = request.method || 'GET';
     let redactedPath = path;
     const qIdx = path.indexOf('?');
     if (qIdx !== -1) {
@@ -554,12 +554,22 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
           redactedQueryParams ?? DEFAULT_QUERY_STRINGS_TO_REDACT,
         );
     }
-    const attributes = {
-      [ATTR_HTTP_REQUEST_METHOD]: method,
+    const method = request.method;
+    const normalizedMethod = normalizeMethod(request.method);
+    const userAgent = request.getHeader('user-agent');
+    const attributes: Attributes = {
+      [ATTR_HTTP_REQUEST_METHOD]: normalizedMethod,
       [ATTR_SERVER_ADDRESS]: host || hostPart,
       [ATTR_SERVER_PORT]: port,
       [ATTR_URL_FULL]: `${protocol}//${authority}${redactedPath}`,
+      [ATTR_USER_AGENT_ORIGINAL]: userAgent,
     };
+    if (method !== normalizedMethod) {
+      attributes[ATTR_HTTP_REQUEST_METHOD_ORIGINAL] = method;
+    }
+    if (enableSyntheticSourceDetection && userAgent) {
+      attributes[ATTR_USER_AGENT_SYNTHETIC_TYPE] = getSyntheticType(userAgent);
+    }
     Object.assign(
       attributes,
       this._headerCapture.client.captureRequestHeaders(header =>
@@ -578,7 +588,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
 
     const parentCtx = context.active();
     const span = this._startHttpSpan(
-      method,
+      normalizedMethod,
       {
         kind: SpanKind.CLIENT,
         attributes,
@@ -626,10 +636,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
     if (statusCode != null) {
       span.setAttribute('http.response.status_code', statusCode);
       if (statusCode >= 400) {
-        span.setStatus({
-          code: SpanStatusCode.ERROR,
-          message: `HTTP ${statusCode}`,
-        });
+        span.setStatus({ code: SpanStatusCode.ERROR });
         span.setAttribute(ATTR_ERROR_TYPE, `${statusCode}`);
       }
     }
