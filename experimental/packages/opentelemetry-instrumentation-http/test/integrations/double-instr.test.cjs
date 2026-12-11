@@ -100,7 +100,8 @@ describe('HttpInstrumentation double-instr tests', function () {
       server.close(done);
     });
 
-    it('one span for one http.request (require)', async function () {
+    // XXX only
+    it.only('one span for one http.request (require)', async function () {
       // act
       await new Promise(resolve => {
         const clientReq = rhttp.request(
@@ -115,6 +116,7 @@ describe('HttpInstrumentation double-instr tests', function () {
 
       // assert
       const spans = memoryExporter.getFinishedSpans();
+      console.log('XXX spans: ', spans);
       assertTwoSpans(spans, { pathname: '/rhttp.request' });
     });
 

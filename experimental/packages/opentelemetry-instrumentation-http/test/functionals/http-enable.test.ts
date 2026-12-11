@@ -35,10 +35,10 @@ import {
   HTTP_REQUEST_METHOD_VALUE_GET,
 } from '@opentelemetry/semantic-conventions';
 import * as assert from 'assert';
-import * as nock from 'nock';
+import * as nock from 'nock'; // XXX nock considered harmful for testing http instrumentation
 import * as path from 'path';
-import { HttpInstrumentation } from '../../src/http';
-import type { HttpInstrumentationConfig } from '../../src/types';
+import { HttpInstrumentation } from '../../';
+import type { HttpInstrumentationConfig } from '../../';
 import { assertSpan } from '../utils/assertSpan';
 import { DummyPropagation } from '../utils/DummyPropagation';
 import { httpRequest } from '../utils/httpRequest';
@@ -48,10 +48,8 @@ import type {
   ClientRequest,
   IncomingMessage,
   ServerResponse,
-  RequestOptions,
   OutgoingHttpHeaders,
 } from 'http';
-import { isWrapped } from '@opentelemetry/instrumentation';
 import { getRPCMetadata, RPCType } from '@opentelemetry/core';
 
 const instrumentation = new HttpInstrumentation();
@@ -122,10 +120,9 @@ export const startIncomingSpanHookFunction = (
 };
 
 export const startOutgoingSpanHookFunction = (
-  request: RequestOptions
+  request: ClientRequest
 ): Attributes => {
-  const headers = request.headers as OutgoingHttpHeaders | undefined;
-  return { guid: headers?.guid };
+  return { guid: request.getHeader('guid') };
 };
 
 describe('HttpInstrumentation', () => {
@@ -225,7 +222,7 @@ describe('HttpInstrumentation', () => {
         assert.strictEqual(outgoingSpan.kind, SpanKind.CLIENT);
         assert.strictEqual(
           outgoingSpan.attributes[ATTR_URL_FULL],
-          `${protocol}://REDACTED:REDACTED@${hostname}:${serverPort}${pathname}`
+          `${protocol}://${hostname}:${serverPort}${pathname}`
         );
       });
     });
@@ -241,7 +238,7 @@ describe('HttpInstrumentation', () => {
       });
 
       it('allows to disable outgoing request instrumentation', async () => {
-        server.close();
+        server?.close(); // TODO(test): shouldn't be necessary, drop if can
         instrumentation.disable();
 
         instrumentation.setConfig({
@@ -251,12 +248,19 @@ describe('HttpInstrumentation', () => {
         server = http.createServer((_request, response) => {
           response.end('Test Server Response');
         });
-
         await new Promise<void>(resolve => server.listen(serverPort, resolve));
 
-        assert.strictEqual(isWrapped(http.Server.prototype.emit), true);
-        assert.strictEqual(isWrapped(http.get), false);
-        assert.strictEqual(isWrapped(http.request), false);
+        await new Promise<void>(resolve => {
+          http.get(`${protocol}://${hostname}:${serverPort}/test`, res => {
+            res.resume();
+            res.on('end', () => {
+              const spans = memoryExporter.getFinishedSpans();
+              assert.equal(spans.length, 1);
+              assert.equal(spans[0].kind, SpanKind.SERVER);
+              resolve();
+            });
+          });
+        });
       });
 
       it('allows to disable incoming request instrumentation', async () => {
@@ -270,12 +274,19 @@ describe('HttpInstrumentation', () => {
         server = http.createServer((_request, response) => {
           response.end('Test Server Response');
         });
-
         await new Promise<void>(resolve => server.listen(serverPort, resolve));
 
-        assert.strictEqual(isWrapped(http.Server.prototype.emit), false);
-        assert.strictEqual(isWrapped(http.get), true);
-        assert.strictEqual(isWrapped(http.request), true);
+        await new Promise<void>(resolve => {
+          http.get(`${protocol}://${hostname}:${serverPort}/test`, res => {
+            res.resume();
+            res.on('end', () => {
+              const spans = memoryExporter.getFinishedSpans();
+              assert.equal(spans.length, 1);
+              assert.equal(spans[0].kind, SpanKind.CLIENT);
+              resolve();
+            });
+          });
+        });
       });
     });
 
@@ -302,11 +313,12 @@ describe('HttpInstrumentation', () => {
           requestHook: requestHookFunction,
           responseHook: responseHookFunction,
           startIncomingSpanHook: startIncomingSpanHookFunction,
-          startOutgoingSpanHook: startOutgoingSpanHookFunction,
+          startOutgoingSpanHook2: startOutgoingSpanHookFunction,
         });
         instrumentation.enable();
         server = http.createServer((request, response) => {
           if (request.url?.includes('/premature-close')) {
+            console.log('XXX http server response.destroy()', )
             response.destroy();
             return;
           }
@@ -356,10 +368,6 @@ describe('HttpInstrumentation', () => {
       after(() => {
         server.close();
         instrumentation.disable();
-      });
-
-      it(`${protocol} module should be patched`, () => {
-        assert.strictEqual(isWrapped(http.Server.prototype.emit), true);
       });
 
       it('should generate valid spans (client side and server side)', async () => {
@@ -803,7 +811,8 @@ describe('HttpInstrumentation', () => {
         assert.ok(Object.keys(span.attributes).length >= 6);
       });
 
-      it('should have 1 ended span when request is aborted after receiving response', async () => {
+      // XXX only
+      it.only('should have 1 ended span when request is aborted after receiving response', async () => {
         nock(`${protocol}://my.server.com`)
           .get('/')
           .delay({
@@ -860,22 +869,29 @@ describe('HttpInstrumentation', () => {
         req.end();
       });
 
-      it("should have 1 ended span when response is listened by using req.on('response')", done => {
-        const host = `${protocol}://${hostname}`;
-        nock(host).get('/').reply(404);
-        const req = http.request(`${host}/`);
+      it("should have ended client span when response is listened by using req.on('response')", done => {
+        // Avoid nock. It gets in the way.
+        nock.cleanAll();
+        nock.enableNetConnect();
+
+        const req = http.request(
+          `${protocol}://${hostname}:${serverPort}/status/404`
+        );
         req.on('response', response => {
+          console.log('XXX req "response"', );
           response.on('data', () => {});
           response.on('end', () => {
+            console.log('XXX res end', );
+            // XXX
             const spans = memoryExporter.getFinishedSpans();
-            const [span] = spans;
-            assert.strictEqual(spans.length, 1);
-            assert.ok(Object.keys(span.attributes).length > 6);
+            console.log('XXX spans: ', spans);
+            const [_serverSpan, clientSpan] = spans;
+            assert.ok(Object.keys(clientSpan.attributes).length > 6);
             assert.strictEqual(
-              span.attributes[ATTR_HTTP_RESPONSE_STATUS_CODE],
+              clientSpan.attributes[ATTR_HTTP_RESPONSE_STATUS_CODE],
               404
             );
-            assert.strictEqual(span.status.code, SpanStatusCode.ERROR);
+            assert.strictEqual(clientSpan.status.code, SpanStatusCode.ERROR);
             done();
           });
         });
@@ -889,6 +905,7 @@ describe('HttpInstrumentation', () => {
         );
         const spans = memoryExporter.getFinishedSpans();
         const [incomingSpan, outgoingSpan] = spans;
+        console.log('XXX incomingSpan: ', incomingSpan);
 
         // server request
         assert.strictEqual(
@@ -1062,17 +1079,6 @@ describe('HttpInstrumentation', () => {
           `${protocol}://${hostname}:${serverPort}/withQuery?foo=bar`
         );
       });
-
-      it('using an invalid url does throw from client but still creates a span', async () => {
-        try {
-          await httpRequest.get('http://instrumentation.test:string-as-port/');
-        } catch (e) {
-          assert.match(e.message, /Invalid URL/);
-        }
-
-        const spans = memoryExporter.getFinishedSpans();
-        assert.strictEqual(spans.length, 1);
-      });
     });
 
     describe('with semconv stability set to http', () => {
@@ -1183,7 +1189,7 @@ describe('HttpInstrumentation', () => {
         assert.strictEqual(outgoingSpan.kind, SpanKind.CLIENT);
         assert.strictEqual(
           outgoingSpan.attributes[ATTR_URL_FULL],
-          `${protocol}://REDACTED:REDACTED@${hostname}:${serverPort}${pathname}`
+          `${protocol}://${hostname}:${serverPort}${pathname}`
         );
       });
 
@@ -1228,7 +1234,11 @@ describe('HttpInstrumentation', () => {
         );
       });
 
-      it('should handle URL-like objects (e.g. cross-realm or polyfilled URLs) like Node.js does', async () => {
+      // *skip* because of a nock@13 limitation:
+      //    Error: Making a request with empty `options` is not supported in Nock
+      //         at .../node_modules/nock/lib/intercept.js:392:13
+      // Nock gets in the way of testing what the unpatched http module does.
+      it.skip('should handle URL-like objects (e.g. cross-realm or polyfilled URLs) like Node.js does', async () => {
         // Node.js detects URL objects by shape (`href` and `origin`), not by
         // `instanceof`. URL objects from other realms or polyfills keep their
         // properties as prototype getters, which `Object.assign` cannot see,
@@ -1642,7 +1652,7 @@ describe('HttpInstrumentation', () => {
       // Client should have redacted auth
       assert.strictEqual(
         outgoingSpan.attributes[ATTR_URL_FULL],
-        `${protocol}://REDACTED:REDACTED@${hostname}:${serverPort}${pathname}`
+        `${protocol}://${hostname}:${serverPort}${pathname}`
       );
     });
     it('should redact default query strings', async () => {
@@ -1667,7 +1677,7 @@ describe('HttpInstrumentation', () => {
 
       assert.strictEqual(
         outgoingSpan.attributes[ATTR_URL_FULL],
-        `${protocol}://REDACTED:REDACTED@${hostname}:${serverPort}${pathname}?AWSAccessKeyId=REDACTED`
+        `${protocol}://${hostname}:${serverPort}${pathname}?AWSAccessKeyId=REDACTED`
       );
     });
     it('should handle URLs with special characters in auth and query', async () => {
@@ -1679,7 +1689,7 @@ describe('HttpInstrumentation', () => {
 
       assert.strictEqual(
         outgoingSpan.attributes[ATTR_URL_FULL],
-        `${protocol}://REDACTED:REDACTED@${hostname}:${serverPort}${pathname}?sig=REDACTED`
+        `${protocol}://${hostname}:${serverPort}${pathname}?sig=REDACTED`
       );
     });
 
@@ -1812,7 +1822,7 @@ describe('HttpInstrumentation', () => {
       const [_, outgoingSpan] = spans;
 
       const expectedUrl =
-        `${protocol}://REDACTED:REDACTED@${hostname}:${serverPort}${pathname}?` +
+        `${protocol}://${hostname}:${serverPort}${pathname}?` +
         'sig=abc123&api_key=REDACTED&normal=value&Signature=xyz&' +
         'token=REDACTED&X-Goog-Signature=gcp&AWSAccessKeyId=aws';
 

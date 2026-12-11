@@ -13,7 +13,7 @@ import {
 } from '@opentelemetry/sdk-trace';
 import * as assert from 'assert';
 import * as path from 'path';
-import { HttpInstrumentation } from '../../src/http';
+import { HttpInstrumentation } from '../../';
 import { assertSpan } from '../utils/assertSpan';
 import { DummyPropagation } from '../utils/DummyPropagation';
 

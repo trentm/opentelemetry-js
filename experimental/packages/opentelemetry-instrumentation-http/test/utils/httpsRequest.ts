@@ -33,6 +33,7 @@ function get(input: any, options?: any): GetResult {
         data += chunk;
       });
       resp.on('end', () => {
+        console.log('XXX T on end: req._headers:', (req as any)._headers);
         resolve({
           data,
           statusCode: res.statusCode,
@@ -45,6 +46,7 @@ function get(input: any, options?: any): GetResult {
         reject(err);
       });
     }
+    console.log('XXX T: make https.get() call')
     req =
       options != null
         ? https.get(input, options, onGetResponseCb)

@@ -350,17 +350,14 @@ describe('Utility', () => {
       );
       assert.strictEqual(result, 'http://localhost:8080/helloworld');
     });
-    it('should return auth credentials as REDACTED to avoid leaking sensitive information', () => {
+    it('should redact auth credentials to avoid leaking sensitive information', () => {
       const result = utils.getAbsoluteUrl(
         { path: '/helloworld', port: 8080, auth: 'user:password' },
         {}
       );
-      assert.strictEqual(
-        result,
-        'http://REDACTED:REDACTED@localhost:8080/helloworld'
-      );
+      assert.strictEqual(result, 'http://localhost:8080/helloworld');
     });
-    it('should return auth credentials and particular query strings as REDACTED', () => {
+    it('should redact auth credentials and particular query strings', () => {
       const result = utils.getAbsoluteUrl(
         {
           path: '/registers?X-Goog-Signature=secret123',
@@ -371,7 +368,7 @@ describe('Utility', () => {
       );
       assert.strictEqual(
         result,
-        'http://REDACTED:REDACTED@localhost:8080/registers?X-Goog-Signature=REDACTED'
+        'http://localhost:8080/registers?X-Goog-Signature=REDACTED'
       );
     });
     it('should return particular query strings as REDACTED', () => {

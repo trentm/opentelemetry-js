@@ -28,7 +28,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as nock from 'nock';
 import * as path from 'path';
-import { HttpInstrumentation } from '../../src/http';
+import { HttpInstrumentation } from '../../';
 import { assertSpan } from '../utils/assertSpan';
 import { DummyPropagation } from '../utils/DummyPropagation';
 import { isWrapped } from '@opentelemetry/instrumentation';
@@ -711,6 +711,7 @@ describe('HttpsInstrumentation', () => {
 
         server.listen(serverPort);
 
+        // XXX see redundant test for the same in http-enable.test.ts
         assert.strictEqual(isWrapped(http.Server.prototype.emit), true);
         assert.strictEqual(isWrapped(http.get), false);
         assert.strictEqual(isWrapped(http.request), false);
