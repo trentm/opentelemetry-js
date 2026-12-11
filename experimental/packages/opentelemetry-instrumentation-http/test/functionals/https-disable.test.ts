@@ -5,7 +5,6 @@
 
 import * as fs from 'fs';
 import type { AddressInfo } from 'net';
-import * as nock from 'nock';
 import * as sinon from 'sinon';
 import { HttpInstrumentation } from '../../src';
 
@@ -35,8 +34,6 @@ describe('HttpsInstrumentation', () => {
           return { startSpan: startSpanStub } as any;
         },
       };
-      nock.cleanAll();
-      nock.enableNetConnect();
 
       instrumentation.enable();
       instrumentation.setTracerProvider(provider);
