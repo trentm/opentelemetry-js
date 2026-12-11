@@ -2,10 +2,9 @@
  * Copyright The OpenTelemetry Authors
  * SPDX-License-Identifier: Apache-2.0
  */
-import * as assert from 'assert';
+
 import { HttpInstrumentation } from '../../';
 import type { AddressInfo } from 'net';
-import * as nock from 'nock';
 import * as sinon from 'sinon';
 import { httpRequest } from '../utils/httpRequest';
 
@@ -34,8 +33,6 @@ describe('HttpInstrumentation', () => {
           return { startSpan: startSpanStub } as any;
         },
       };
-      nock.cleanAll();
-      nock.enableNetConnect();
       instrumentation.enable();
       instrumentation.setTracerProvider(provider);
 
@@ -56,12 +53,12 @@ describe('HttpInstrumentation', () => {
     after(() => {
       server.close();
     });
+
     describe('unpatch()', () => {
       it('should not call provider methods for creating span', async () => {
         instrumentation.disable();
 
         const testPath = '/incoming/unpatch/';
-
         const options = { host: 'localhost', path: testPath, port: serverPort };
 
         await httpRequest.get(options).then(() => {

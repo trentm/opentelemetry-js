@@ -12,7 +12,6 @@ import {
   TracerProvider,
 } from '@opentelemetry/sdk-trace';
 import * as assert from 'assert';
-import * as path from 'path';
 import { HttpInstrumentation } from '../../';
 import { assertSpan } from '../utils/assertSpan';
 import { DummyPropagation } from '../utils/DummyPropagation';
@@ -23,7 +22,6 @@ instrumentation.disable();
 
 import type * as http from 'http';
 import * as superagent from 'superagent';
-import * as nock from 'nock';
 import * as axios from 'axios';
 
 const memoryExporter = new InMemorySpanExporter();
@@ -60,9 +58,6 @@ describe('Packages', () => {
     });
 
     after(() => {
-      // back to normal
-      nock.cleanAll();
-      nock.enableNetConnect();
       propagation.disable();
     });
 
@@ -72,8 +67,6 @@ describe('Packages', () => {
       { name: 'superagent', httpPackage: superagent },
     ].forEach(({ name, httpPackage }) => {
       it(`should create a span for GET requests and add propagation headers by using ${name} package`, async () => {
-        nock.load(path.join(__dirname, '../', '/fixtures/google-https.json'));
-
         const urlparsed = new URL(
           'https://www.google.com/search?q=axios&oq=axios&aqs=chrome.0.69i59l2j0l3j69i60.811j0j7&sourceid=chrome&ie=UTF-8'
         );

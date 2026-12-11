@@ -296,7 +296,8 @@ describe('Utility', () => {
     });
   });
 
-  describe('getAbsoluteUrl()', () => {
+  // XXX rm, getAbsoluteUrl will be dropped
+  describe.skip('getAbsoluteUrl()', () => {
     it('should return absolute url with localhost', () => {
       const path = '/test/1';
       const result = utils.getAbsoluteUrl(

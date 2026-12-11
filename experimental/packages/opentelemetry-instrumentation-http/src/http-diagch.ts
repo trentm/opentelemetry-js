@@ -59,28 +59,12 @@ import {
   getRemoteClientAddress,
   getServerAddress,
   getSyntheticType,
-  // extractHostnameAndPort,
-  // getIncomingRequestAttributes,
-  // getIncomingRequestAttributesOnResponse,
-  // getIncomingStableRequestMetricAttributesOnResponse,
-  // getOutgoingRequestAttributes,
-  // getOutgoingRequestAttributesOnResponse,
-  // getOutgoingStableRequestMetricAttributesOnResponse,
-  // getRequestInfo,
-  // isURLLike,
   headerCapture,
   normalizeMethod,
   redactQueryString,
-  // isValidOptionsType,
-  // parseErrorType,
-  // parseResponseStatus,
-  // setSpanWithError,
 } from './utils';
 import { DEFAULT_QUERY_STRINGS_TO_REDACT } from './internal-types';
 import { ATTR_USER_AGENT_SYNTHETIC_TYPE } from './semconv';
-
-// import type { Err, Func, Http, HttpRequestArgs, Https } from './internal-types';
-// import { DEFAULT_QUERY_STRINGS_TO_REDACT } from './internal-types';
 
 const kSpan = Symbol('OTelSpan');
 type WithSpan = { [kSpan]?: Span };
