@@ -140,8 +140,8 @@ describe('HttpInstrumentation', () => {
           ignoreIncomingRequestHook: _request => {
             throw new Error('bad ignoreIncomingRequestHook function');
           },
-          ignoreOutgoingRequestHook: _request => {
-            throw new Error('bad ignoreOutgoingRequestHook function');
+          ignoreOutgoingRequestHook2: _request => {
+            throw new Error('bad ignoreOutgoingRequestHook2 function');
           },
           applyCustomAttributesOnSpan: () => {
             throw new Error(applyCustomAttributesOnSpanErrorMessage);
@@ -470,7 +470,7 @@ describe('HttpInstrumentation', () => {
             `${protocol}://${hostname}:${serverPort}/status/${httpErrorCode}`
           );
           const spans = memoryExporter.getFinishedSpans();
-          const clientSpan = spans[1];
+          const reqSpan = spans[1];
 
           assert.strictEqual(spans.length, 2);
           const validations = {
@@ -482,7 +482,7 @@ describe('HttpInstrumentation', () => {
             reqHeaders: result.reqHeaders,
             component: 'http',
           };
-          assertSpan(clientSpan, SpanKind.CLIENT, validations);
+          assertSpan(reqSpan, SpanKind.CLIENT, validations);
         });
       }
 
@@ -573,7 +573,10 @@ describe('HttpInstrumentation', () => {
         [1, 'ECONNREFUSED', 1],
         [false, 'ECONNREFUSED', 1],
         [0, 'ECONNREFUSED', 1],
+        [new Date(), 'ECONNREFUSED', 1],
         ['', 'ERR_INVALID_URL', 0],
+        [`${protocol}://instrumentation.test:string-as-port/`, 'ERR_INVALID_URL', 0],
+        [{ protocol: 'telnet' }, 'ERR_INVALID_PROTOCOL', 0],
       ];
       for (const [arg, errCode, numSpans] of weirdHttpGetArgs) {
         const testName = `should handle weird arg to ${protocol}.get: ${JSON.stringify(arg)}`;
@@ -648,18 +651,6 @@ describe('HttpInstrumentation', () => {
           assert.strictEqual(spans.length, 2);
         }
       });
-
-      // // Limitation of diagch-based instr: do not get channel messages if req options are invalid.
-      // // TODO: remove this test case later
-      // it('should have 1 ended span when request throw on bad "options" object', () => {
-      //   try {
-      //     http.request({ protocol: 'telnet' });
-      //     assert.fail();
-      //   } catch (error) {
-      //     const spans = memoryExporter.getFinishedSpans();
-      //     assert.strictEqual(spans.length, 1);
-      //   }
-      // });
 
       it('should have ended client span when request is aborted', async () => {
         // `?delay` above delays 50ms before responding. Below we timeout and
