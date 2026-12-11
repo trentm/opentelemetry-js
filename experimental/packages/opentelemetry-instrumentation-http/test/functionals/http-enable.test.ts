@@ -2,6 +2,7 @@
  * Copyright The OpenTelemetry Authors
  * SPDX-License-Identifier: Apache-2.0
  */
+
 import type { Span as ISpan, Attributes } from '@opentelemetry/api';
 import {
   SpanStatusCode,
@@ -51,6 +52,10 @@ import type {
   OutgoingHttpHeaders,
 } from 'http';
 import { getRPCMetadata, RPCType } from '@opentelemetry/core';
+
+// // XXX while debugging tests, watch out for unexpected msgs from the SDK.
+// import { DiagLogLevel } from '@opentelemetry/api';
+// diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.DEBUG); // XXX
 
 const instrumentation = new HttpInstrumentation();
 instrumentation.enable();
@@ -316,11 +321,22 @@ describe('HttpInstrumentation', () => {
           startOutgoingSpanHook2: startOutgoingSpanHookFunction,
         });
         instrumentation.enable();
-        server = http.createServer((request, response) => {
+        // XXX test server
+        // XXX does this 'async' break other tests? Added for /delay
+        server = http.createServer(async (request, response) => {
+          if (request.url?.includes('?delay')) {
+            await new Promise(resolve => setTimeout(resolve, 50));
+          }
           if (request.url?.includes('/premature-close')) {
-            console.log('XXX http server response.destroy()', )
             response.destroy();
             return;
+          }
+          if (request.url?.includes('/send-body')) {
+            // Write some response body with a delay, such that a Node.js http
+            // client will receive a 'data' event in a separate tick from the
+            // 'end' event.
+            response.write('x'.repeat(100) + '\n');
+            await new Promise(resolve => setTimeout(resolve, 10));
           }
           if (request.url?.includes('/hang')) {
             // write response headers.
@@ -811,18 +827,16 @@ describe('HttpInstrumentation', () => {
         assert.ok(Object.keys(span.attributes).length >= 6);
       });
 
-      // XXX only
-      it.only('should have 1 ended span when request is aborted after receiving response', async () => {
-        nock(`${protocol}://my.server.com`)
-          .get('/')
-          .delay({
-            body: 50,
-          })
-          .replyWithFile(200, `${process.cwd()}/package.json`);
+      it('should have 1 ended span when request is aborted after receiving response', async () => {
+        // XXX
+        // // nock doesn't emit close event.
+        // nock.cleanAll();
+        // nock.enableNetConnect();
 
+        const url = `${protocol}://${hostname}:${serverPort}/send-body?delay`;
         const promiseRequest = new Promise((resolve, reject) => {
           const req = http.request(
-            `${protocol}://my.server.com`,
+            url,
             (resp: http.IncomingMessage) => {
               let data = '';
               resp.on('data', chunk => {
@@ -846,15 +860,17 @@ describe('HttpInstrumentation', () => {
         await assert.rejects(promiseRequest, /Error: request destroyed/);
         const spans = memoryExporter.getFinishedSpans();
         const [span] = spans;
+        console.log('XXX spans: ', spans);
         assert.strictEqual(spans.length, 1);
         assert.strictEqual(span.status.code, SpanStatusCode.ERROR);
         assert.ok(Object.keys(span.attributes).length > 7);
       });
 
       it("should have 1 ended client span when request doesn't listening response", done => {
-        // nock doesn't emit close event.
-        nock.cleanAll();
-        nock.enableNetConnect();
+        // XXX
+        // // nock doesn't emit close event.
+        // nock.cleanAll();
+        // nock.enableNetConnect();
 
         const req = http.request(`${protocol}://${hostname}:${serverPort}/`);
         req.on('close', () => {
@@ -870,9 +886,10 @@ describe('HttpInstrumentation', () => {
       });
 
       it("should have ended client span when response is listened by using req.on('response')", done => {
-        // Avoid nock. It gets in the way.
-        nock.cleanAll();
-        nock.enableNetConnect();
+        // XXX
+        // // Avoid nock. It gets in the way.
+        // nock.cleanAll();
+        // nock.enableNetConnect();
 
         const req = http.request(
           `${protocol}://${hostname}:${serverPort}/status/404`

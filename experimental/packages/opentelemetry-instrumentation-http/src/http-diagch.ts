@@ -86,7 +86,6 @@ const kSpan = Symbol('OTelSpan');
 type WithSpan = { [kSpan]?: Span };
 type TracedServerResponse = http.ServerResponse & WithSpan;
 type TracedClientRequest = http.ClientRequest & WithSpan;
-type TracedIncomingMessage = http.IncomingMessage & WithSpan;
 
 type Subscription = [string, dc.ChannelListener];
 
@@ -433,7 +432,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
     request,
     response,
   }: {
-    request: TracedIncomingMessage;
+    request: http.IncomingMessage;
     response: TracedServerResponse;
   }) {
     const span = response[kSpan];
@@ -607,7 +606,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
       }
     }
 
-    request[kSpan] = span;
+    request[kSpan] = span; // Span-ending handlers remove kSpan to end once.
   }
 
   private _onHttpClientResponseFinish({
@@ -615,7 +614,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
     response,
   }: {
     request: TracedClientRequest;
-    response: TracedIncomingMessage;
+    response: http.IncomingMessage;
   }) {
     console.log('XXX _onHttpClientResponseFinish', )
     const span = request[kSpan];
@@ -654,15 +653,14 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
       }
     }
 
-    response[kSpan] = span; // Span-ending handlers remove kSpan to end once.
-
     // XXX see node docs at https://nodejs.org/api/http.html#httprequesturl-options-callback on events for diff cases.
     // XXX Q is microtel watching 'close' *on the req*? Or just the res?
-    response.on('end', function (this: TracedClientRequest) {
-      const span = this[kSpan];
+    // XXX drop 'Traced...' on this? HERE
+    response.on('end', () => {
+      const span = request[kSpan];
       console.log('XXX client response end', !!span);
       if (!span) return;
-      delete this[kSpan];
+      delete request[kSpan];
 
       // XXX from endHandler instr-http
       // - Do we have test cases for this? response.aborted is deprecated for a long while
@@ -687,13 +685,14 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
       span.end();
     });
 
-    response.on('close', function (this: TracedClientRequest) {
-      const span = this[kSpan];
+    response.on('close', () => {
+      const span = request[kSpan];
       console.log('XXX client response close', !!span);
       if (!span) return;
-      delete this[kSpan];
+      delete request[kSpan];
 
       console.log('XXX is handling client "close" always an abort? if so, error status?');
+      // XXX set error status, likely
       span.end();
     });
     // XXX want/need on(errorMonitor)? See _traceClientRequest
