@@ -73,6 +73,7 @@ describe('Packages', () => {
 
     after(() => {
       propagation.disable();
+      instrumentation.disable();
     });
 
     let resHeaders: http.IncomingHttpHeaders;
