@@ -25,7 +25,6 @@ import { HttpInstrumentation } from '../../src';
 const instrumentation = new HttpInstrumentation();
 instrumentation.enable();
 instrumentation.disable();
-console.log('XXX top-level setup done', )
 
 import * as https from 'https';
 import { httpsRequest } from '../utils/httpsRequest';

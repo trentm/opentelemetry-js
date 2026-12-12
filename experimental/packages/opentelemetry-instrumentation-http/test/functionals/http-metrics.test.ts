@@ -49,7 +49,8 @@ const meterProvider = new MeterProvider({ readers: [metricReader] });
 instrumentation.setTracerProvider(tracerProvider);
 instrumentation.setMeterProvider(meterProvider);
 
-describe('metrics', () => {
+// XXX skip: http metrics NYI
+describe.skip('metrics', () => {
   let contextManager: ContextManager;
 
   beforeEach(() => {

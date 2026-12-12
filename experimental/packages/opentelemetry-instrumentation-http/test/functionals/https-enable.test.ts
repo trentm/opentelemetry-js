@@ -422,7 +422,6 @@ describe('HttpsInstrumentation', () => {
 
         await promiseRequest;
         const spans = memoryExporter.getFinishedSpans();
-        console.log('XXX spans: ', spans);
         assert.strictEqual(spans.length, 2);
       });
 
